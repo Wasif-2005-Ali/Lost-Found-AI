@@ -638,6 +638,7 @@ def item_card(conn, item: dict) -> None:
             unsafe_allow_html=True)
         claim_form(conn, item)
         manage_form(conn, item)
+        admin_delete(conn, item)
 
 
 def claim_form(conn, item: dict) -> None:
@@ -725,6 +726,23 @@ def manage_form(conn, item: dict) -> None:
                 st.error("Code/contact does not match this report. "
                          "Use the same phone/email you gave when reporting, "
                          "or ask the admin to close it.")
+
+
+def admin_delete(conn, item: dict) -> None:
+    """Admin can delete any report directly from its card."""
+    if not st.session_state.get("is_admin"):
+        return
+    with st.expander("🛡️ Admin: delete this report"):
+        st.caption("Admin only. This permanently deletes the report "
+                   "and its claims.")
+        confirm = st.checkbox("Yes, delete permanently",
+                              key=f"adm_del_confirm_{item['id']}")
+        if st.button("Delete report", key=f"adm_del_btn_{item['id']}",
+                     disabled=not confirm):
+            dbmod.delete_item(conn, item["id"])
+            clear_caches()
+            st.success("Report deleted.")
+            st.rerun()
 
 
 def match_card(conn, rank: int, result: dict) -> None:
