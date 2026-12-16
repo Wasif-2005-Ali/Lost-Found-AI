@@ -262,3 +262,76 @@ def category_counts(conn: sqlite3.Connection) -> list[dict]:
                   SUM(status='resolved') AS resolved_count
            FROM items GROUP BY category ORDER BY total DESC""")
     return [dict(row) for row in rows]
+
+
+# ---------------------------------------------------------------- locations
+DEFAULT_LOCATIONS = [
+    "Cafe", "Parking", "Library", "Sports Complex", "Other",
+]
+
+# Earlier default locations that are no longer offered; removed on startup
+# so existing databases match the current list. Admin/user-added places stay.
+REMOVED_DEFAULT_LOCATIONS = [
+    "Main Library", "Cafeteria (Cafe)", "Parking Area", "CS Block",
+    "Admin Block", "Auditorium", "Lecture Halls", "Lecture Hall 3",
+    "Main Gate", "Hostel Gate", "Mosque",
+]
+
+LOCATION_SCHEMA = """
+CREATE TABLE IF NOT EXISTS locations (
+    name TEXT PRIMARY KEY,
+    active INTEGER DEFAULT 1,
+    sort_order INTEGER DEFAULT 0
+);
+"""
+
+
+def ensure_locations(conn: sqlite3.Connection) -> None:
+    conn.executescript(LOCATION_SCHEMA)
+    conn.executemany("DELETE FROM locations WHERE name=?",
+                     [(name,) for name in REMOVED_DEFAULT_LOCATIONS])
+    for i, name in enumerate(DEFAULT_LOCATIONS):
+        conn.execute(
+            "INSERT OR IGNORE INTO locations (name, sort_order) VALUES (?,?)",
+            (name, i))
+    conn.commit()
+
+
+def list_locations(conn: sqlite3.Connection, only_active: bool = True) -> list[str]:
+    ensure_locations(conn)
+    query = "SELECT name FROM locations"
+    if only_active:
+        query += " WHERE active=1"
+    query += " ORDER BY sort_order, name"
+    names = [row[0] for row in conn.execute(query)]
+    # keep "Other" last so the write-your-own option is easy to find
+    if "Other" in names:
+        names.remove("Other")
+        names.append("Other")
+    return names
+
+
+def add_location(conn: sqlite3.Connection, name: str) -> str:
+    ensure_locations(conn)
+    clean = " ".join(name.strip().split()).title()
+    conn.execute(
+        "INSERT OR IGNORE INTO locations (name, sort_order)"
+        " VALUES (?,(SELECT COALESCE(MAX(sort_order),0)+1 FROM locations))",
+        (clean,))
+    conn.commit()
+    return clean
+
+
+def update_location(conn: sqlite3.Connection, old_name: str, new_name: str,
+                    active: bool) -> None:
+    ensure_locations(conn)
+    clean = " ".join(new_name.strip().split())
+    if clean and clean != old_name:
+        conn.execute("INSERT OR IGNORE INTO locations (name, active, sort_order)"
+                     " SELECT ?, ?, sort_order FROM locations WHERE name=?",
+                     (clean, int(active), old_name))
+        conn.execute("DELETE FROM locations WHERE name=?", (old_name,))
+    else:
+        conn.execute("UPDATE locations SET active=? WHERE name=?",
+                     (int(active), old_name))
+    conn.commit()
