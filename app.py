@@ -704,19 +704,27 @@ def claim_form(conn, item: dict) -> None:
 def manage_form(conn, item: dict) -> None:
     """Reporter can mark their own report reunited with its manage code."""
     with st.expander("✅ This is resolved — mark as reunited"):
-        st.caption("Only the reporter can do this, with the 6-digit code "
-                   "shown when the report was submitted.")
+        st.caption("Only the reporter can do this. Use the 6-digit code "
+                   "shown when the report was submitted — or, if you forgot "
+                   "the code, the phone/email you gave in the report.")
         with st.form(f"manage_{item['id']}"):
-            code = st.text_input("Manage code", placeholder="6-digit code")
+            code = st.text_input("Manage code (if you remember it)",
+                                 placeholder="6-digit code")
+            contact = st.text_input(
+                "Forgot the code? Your phone/email from the report",
+                placeholder="e.g. 03001234567")
             submitted = st.form_submit_button("Mark as reunited")
         if submitted:
-            if dbmod.manage_code_ok(conn, item["id"], code.strip()):
+            if (dbmod.manage_code_ok(conn, item["id"], code.strip())
+                    or dbmod.reporter_contact_ok(conn, item["id"], contact)):
                 dbmod.mark_resolved(conn, item["id"])
                 clear_caches()
                 st.success("Marked as reunited. Thank you!")
                 st.rerun()
             else:
-                st.error("That code does not match this report.")
+                st.error("Code/contact does not match this report. "
+                         "Use the same phone/email you gave when reporting, "
+                         "or ask the admin to close it.")
 
 
 def match_card(conn, rank: int, result: dict) -> None:
