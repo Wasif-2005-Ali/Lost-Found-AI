@@ -156,3 +156,109 @@ def stats(conn: sqlite3.Connection) -> dict:
            FROM items"""
     ).fetchone()
     return {k: int(row[k] or 0) for k in row.keys()}
+
+
+# ---------------------------------------------------------------- categories
+CATEGORY_GROUPS = [
+    "Electronics & Gadgets", "Stationery", "Clothing",
+    "Bags & Accessories", "Documents & Cards", "Other",
+]
+
+# (slug, display name, group, cnn_class or None)
+DEFAULT_CATEGORIES = [
+    ("mobile_phone", "Mobile Phone", "Electronics & Gadgets", "mobile_phone"),
+    ("laptop", "Laptop", "Electronics & Gadgets", "laptop"),
+    ("headphones", "Headphones", "Electronics & Gadgets", "headphones"),
+    ("charger", "Charger / Cable", "Electronics & Gadgets", None),
+    ("earbuds", "Earbuds", "Electronics & Gadgets", None),
+    ("smart_watch", "Smart Watch", "Electronics & Gadgets", None),
+    ("calculator", "Calculator", "Electronics & Gadgets", None),
+    ("book", "Book", "Stationery", "book"),
+    ("notebook", "Notebook / Register", "Stationery", None),
+    ("geometry_box", "Geometry Box", "Stationery", None),
+    ("pen_pencil", "Pen / Pencil", "Stationery", None),
+    ("jacket", "Jacket", "Clothing", None),
+    ("hoodie", "Hoodie / Sweater", "Clothing", None),
+    ("cap", "Cap", "Clothing", None),
+    ("scarf_shawl", "Scarf / Shawl", "Clothing", None),
+    ("shoes", "Shoes", "Clothing", None),
+    ("backpack", "Backpack", "Bags & Accessories", "backpack"),
+    ("handbag", "Handbag", "Bags & Accessories", "handbag"),
+    ("wallet", "Wallet", "Bags & Accessories", "wallet"),
+    ("umbrella", "Umbrella", "Bags & Accessories", "umbrella"),
+    ("keys", "Keys", "Bags & Accessories", "keys"),
+    ("glasses", "Glasses / Sunglasses", "Bags & Accessories", None),
+    ("bottle", "Bottle", "Bags & Accessories", "bottle"),
+    ("id_card", "ID Card", "Documents & Cards", None),
+    ("documents", "Documents / File", "Documents & Cards", None),
+    ("bank_card", "Bank Card", "Documents & Cards", None),
+    ("other", "Other (write your own)", "Other", None),
+]
+
+CATEGORY_SCHEMA = """
+CREATE TABLE IF NOT EXISTS categories (
+    slug TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    group_name TEXT NOT NULL,
+    cnn_class TEXT,
+    active INTEGER DEFAULT 1,
+    sort_order INTEGER DEFAULT 0
+);
+"""
+
+
+def ensure_categories(conn: sqlite3.Connection) -> None:
+    conn.executescript(CATEGORY_SCHEMA)
+    for i, (slug, name, group, cnn_class) in enumerate(DEFAULT_CATEGORIES):
+        conn.execute(
+            "INSERT OR IGNORE INTO categories (slug, name, group_name, cnn_class, sort_order)"
+            " VALUES (?,?,?,?,?)", (slug, name, group, cnn_class, i))
+    conn.commit()
+
+
+def list_categories(conn: sqlite3.Connection, only_active: bool = True) -> list[dict]:
+    ensure_categories(conn)
+    query = "SELECT * FROM categories"
+    if only_active:
+        query += " WHERE active=1"
+    query += " ORDER BY sort_order, name"
+    return [dict(row) for row in conn.execute(query)]
+
+
+def slugify(name: str) -> str:
+    slug = "".join(c.lower() if c.isalnum() else "_" for c in name.strip())
+    return "_".join(part for part in slug.split("_") if part) or "other"
+
+
+def add_category(conn: sqlite3.Connection, name: str, group_name: str) -> str:
+    ensure_categories(conn)
+    slug = slugify(name)
+    conn.execute(
+        "INSERT OR IGNORE INTO categories (slug, name, group_name, cnn_class, sort_order)"
+        " VALUES (?,?,?,NULL,(SELECT COALESCE(MAX(sort_order),0)+1 FROM categories))",
+        (slug, name.strip().title(), group_name))
+    conn.commit()
+    return slug
+
+
+def update_category(conn: sqlite3.Connection, slug: str, name: str,
+                    group_name: str, active: bool) -> None:
+    conn.execute(
+        "UPDATE categories SET name=?, group_name=?, active=? WHERE slug=?",
+        (name.strip(), group_name, int(active), slug))
+    conn.commit()
+
+
+def delete_item(conn: sqlite3.Connection, item_id: int) -> None:
+    conn.execute("DELETE FROM claims WHERE item_id=?", (item_id,))
+    conn.execute("DELETE FROM items WHERE id=?", (item_id,))
+    conn.commit()
+
+
+def category_counts(conn: sqlite3.Connection) -> list[dict]:
+    rows = conn.execute(
+        """SELECT category, COUNT(*) AS total,
+                  SUM(status='open') AS open_count,
+                  SUM(status='resolved') AS resolved_count
+           FROM items GROUP BY category ORDER BY total DESC""")
+    return [dict(row) for row in rows]
