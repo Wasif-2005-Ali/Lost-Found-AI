@@ -636,6 +636,10 @@ def item_card(conn, item: dict) -> None:
                if item.get("description") else "")
             + confidence_html(item),
             unsafe_allow_html=True)
+        if item.get("contact_public"):
+            st.success(f"📞 Finder contact (public): "
+                       f"{item.get('contact_name') or 'Finder'} · "
+                       f"{item.get('contact_info') or ''}")
         claim_form(conn, item)
         manage_form(conn, item)
         admin_delete(conn, item)
@@ -659,6 +663,10 @@ def claim_form(conn, item: dict) -> None:
                        "like “dark black” for “black” are accepted.")
             st.markdown(f"**Finder's question:** "
                         f"{esc(item['verification_question'])}")
+        elif found and item.get("contact_public"):
+            st.caption("The finder made their contact public — it is "
+                       "shown on the card above. You can also leave your "
+                       "own contact here.")
         elif found:
             st.caption("Leave your name and contact, and the finder's "
                        "contact will be shown to you directly.")
@@ -1007,6 +1015,7 @@ def page_report(conn, report_type: str) -> None:
                 question = ""
                 answer = ""
                 private_mark = ""
+                contact_public = False
                 if lost:
                     private_mark = st.text_input(
                         "Private identifying mark / nishani (optional)",
@@ -1016,6 +1025,15 @@ def page_report(conn, report_type: str) -> None:
                              "never shown publicly. It helps prove the item "
                              "is yours at handover.")
                 else:
+                    visibility = st.radio(
+                        "Your contact visibility",
+                        ["🔐 Private — reveal only after a valid answer",
+                         "🌐 Public — anyone can see my contact"],
+                        help="Private is safer: the owner must answer your "
+                             "private detail question first. Public shows "
+                             "your name and phone/email on the report card "
+                             "for everyone.")
+                    contact_public = visibility.startswith("🌐")
                     question = st.text_input(
                         "Private detail question (recommended)",
                         placeholder="e.g. What colour is the keychain "
@@ -1071,6 +1089,7 @@ def page_report(conn, report_type: str) -> None:
             "verification_question": question.strip(),
             "verification_answer": answer.strip(),
             "private_mark": private_mark.strip(),
+            "contact_public": 1 if contact_public else 0,
         }
         manage_code = f"{random.randint(0, 999999):06d}"
         item["manage_code"] = manage_code
