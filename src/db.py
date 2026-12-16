@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS items (
     verification_answer_hash TEXT DEFAULT '',
     verification_answer TEXT DEFAULT '',
     private_mark TEXT DEFAULT '',
+    contact_public INTEGER DEFAULT 0,
     manage_code_hash TEXT DEFAULT '',
     status TEXT DEFAULT 'open' CHECK (status IN ('open', 'resolved')),
     is_sample INTEGER DEFAULT 0,
@@ -241,6 +242,7 @@ def connect(db_path: str | Path = "", database_url: str | None = None):
         for col in ("image_data", "verification_answer", "private_mark",
                     "manage_code_hash"):
             conn.execute(f"ALTER TABLE items ADD COLUMN IF NOT EXISTS {col} TEXT DEFAULT ''")
+        conn.execute("ALTER TABLE items ADD COLUMN IF NOT EXISTS contact_public INTEGER DEFAULT 0")
         conn.execute("ALTER TABLE claims ADD COLUMN IF NOT EXISTS claimant_contact TEXT DEFAULT ''")
         conn.commit()
         return conn
@@ -251,6 +253,8 @@ def connect(db_path: str | Path = "", database_url: str | None = None):
                 "manage_code_hash"):
         if col not in cols:
             conn.execute(f"ALTER TABLE items ADD COLUMN {col} TEXT DEFAULT ''")
+    if "contact_public" not in cols:
+        conn.execute("ALTER TABLE items ADD COLUMN contact_public INTEGER DEFAULT 0")
     claim_cols = [row[1] for row in conn.execute("PRAGMA table_info(claims)")]
     if "claimant_contact" not in claim_cols:
         conn.execute("ALTER TABLE claims ADD COLUMN claimant_contact TEXT DEFAULT ''")
@@ -269,12 +273,12 @@ def add_item(conn, item: dict,
                prediction_confidence, description, location, item_date, image_path,
                image_data, embedding, contact_name, contact_info, verification_question,
                verification_answer_hash, verification_answer, private_mark,
-               manage_code_hash, is_sample)
+               manage_code_hash, is_sample, contact_public)
            VALUES (:report_type, :title, :category, :predicted_category,
                :prediction_confidence, :description, :location, :item_date,
                :image_path, :image_data, :embedding, :contact_name, :contact_info,
                :verification_question, :verification_answer_hash,
-               :verification_answer, :private_mark, :manage_code_hash, :is_sample)""",
+               :verification_answer, :private_mark, :manage_code_hash, :is_sample, :contact_public)""",
         {
             "report_type": item["report_type"],
             "title": item["title"],
@@ -301,6 +305,7 @@ def add_item(conn, item: dict,
             "manage_code_hash": _hash_answer(item["manage_code"])
             if item.get("manage_code") else "",
             "is_sample": int(item.get("is_sample", 0)),
+            "contact_public": int(item.get("contact_public", 0)),
         },
     )
     conn.commit()
