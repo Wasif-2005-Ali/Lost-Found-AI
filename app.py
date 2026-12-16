@@ -330,6 +330,11 @@ div[data-testid="stMetric"]{background:#fff;border:1px solid var(--line);
 
 
 
+
+/* remove Streamlit sidebar header spacer + excess bottom padding */
+div[data-testid="stSidebarHeader"]{display:none!important;height:0!important;}
+div[data-testid="stSidebarUserContent"]{padding:.7rem .9rem .7rem!important;}
+
 /* sidebar tagline/menu polish */
 .brand-sub{font-size:.82rem;line-height:1.45;}
 .brand-name{white-space:nowrap;}
